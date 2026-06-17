@@ -1,0 +1,36 @@
+name: Genomics Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Simulate genotypes
+        run: python scripts/simulate_genotypes.py
+
+      - name: Biopython diversity
+        run: python scripts/biopython_diversity.py
+
+      - name: Population analysis + ML
+        run: python scripts/population_analysis.py --out results
+
+      - name: LLM reporter (template mode)
+        run: python scripts/llm_variant_reporter.py --out results/report.md
+
+      - name: Tableau export
+        run: python tableau/export_for_tableau.py

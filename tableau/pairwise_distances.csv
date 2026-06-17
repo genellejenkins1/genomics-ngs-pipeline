@@ -1,0 +1,7 @@
+population_a,population_b,hamming_distance,similarity_pct,pair_label
+POP1,POP2,0.0048,99.52,POP1 vs POP2
+POP1,POP3,0.0035,99.65,POP1 vs POP3
+POP1,POP4,0.004,99.6,POP1 vs POP4
+POP2,POP3,0.0039,99.61,POP2 vs POP3
+POP2,POP4,0.0046,99.54,POP2 vs POP4
+POP3,POP4,0.0033,99.67,POP3 vs POP4

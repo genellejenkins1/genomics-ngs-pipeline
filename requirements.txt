@@ -1,0 +1,12 @@
+numpy
+pandas
+scikit-learn
+matplotlib
+biopython
+plotly
+jupyter
+# optional — set OPENAI_API_KEY or ANTHROPIC_API_KEY for live LLM reporting:
+# openai
+# anthropic
+# downstream NGS tools (bwa, samtools, gatk4, fastp, snakemake)
+# install via conda/bioconda — see workflow/envs/*.yaml

@@ -1,0 +1,16 @@
+name: genomics-ngs
+channels: [bioconda, conda-forge]
+dependencies:
+  - python>=3.10
+  - snakemake-minimal
+  - bwa
+  - star
+  - samtools
+  - gatk4
+  - fastp
+  - pysam
+  - scikit-allel
+  - pandas
+  - numpy
+  - scikit-learn
+  - matplotlib

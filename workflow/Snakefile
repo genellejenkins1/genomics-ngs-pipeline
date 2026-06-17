@@ -1,0 +1,55 @@
+# Snakefile — upstream NGS variant-calling workflow (FASTQ -> VCF)
+# Documents the standard germline short-variant pipeline (BWA-MEM + GATK), the
+# BWA/STAR/GATK skills listed on my resume. Run with: snakemake --cores 8 --use-conda
+#
+# This is the REAL upstream that produces data/cohort.vcf in production. For the
+# offline demo, scripts/simulate_genotypes.py stands in for it.
+
+SAMPLES = ["S0001", "S0002", "S0003"]          # extend from a samples.tsv
+REF = "reference/genome.fa"
+
+rule all:
+    input: "results/cohort.vcf.gz"
+
+rule fastp_qc:
+    input: r1="reads/{sample}_R1.fastq.gz", r2="reads/{sample}_R2.fastq.gz"
+    output: r1="trimmed/{sample}_R1.fq.gz", r2="trimmed/{sample}_R2.fq.gz",
+            html="qc/{sample}.html"
+    conda: "envs/align.yaml"
+    shell: "fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} "
+           "-h {output.html}"
+
+rule bwa_map:
+    input: ref=REF, r1="trimmed/{sample}_R1.fq.gz", r2="trimmed/{sample}_R2.fq.gz"
+    output: "aligned/{sample}.sorted.bam"
+    threads: 8
+    conda: "envs/align.yaml"
+    shell:
+        "bwa mem -t {threads} -R '@RG\\tID:{wildcards.sample}\\tSM:{wildcards.sample}' "
+        "{input.ref} {input.r1} {input.r2} | samtools sort -@ {threads} -o {output} && "
+        "samtools index {output}"
+
+rule mark_duplicates:
+    input: "aligned/{sample}.sorted.bam"
+    output: bam="dedup/{sample}.bam", metrics="dedup/{sample}.metrics.txt"
+    conda: "envs/gatk.yaml"
+    shell: "gatk MarkDuplicates -I {input} -O {output.bam} -M {output.metrics} && "
+           "samtools index {output.bam}"
+
+rule haplotype_caller:
+    input: ref=REF, bam="dedup/{sample}.bam"
+    output: "gvcf/{sample}.g.vcf.gz"
+    conda: "envs/gatk.yaml"
+    shell: "gatk HaplotypeCaller -R {input.ref} -I {input.bam} -O {output} -ERC GVCF"
+
+rule joint_genotype:
+    input: gvcfs=expand("gvcf/{s}.g.vcf.gz", s=SAMPLES), ref=REF
+    output: "results/cohort.vcf.gz"
+    conda: "envs/gatk.yaml"
+    shell:
+        "gatk CombineGVCFs -R {input.ref} "
+        + " ".join(f"-V gvcf/{{s}}.g.vcf.gz" for _ in [0]) +
+        " -O cohort.g.vcf.gz && "
+        "gatk GenotypeGVCFs -R {input.ref} -V cohort.g.vcf.gz -O {output}"
+
+# RNA-seq variant alternative: swap bwa_map for a STAR 2-pass alignment rule.

@@ -1,0 +1,40 @@
+{
+  "per_population": {
+    "POP1": {
+      "n_samples": 127,
+      "segregating_sites": 493,
+      "nucleotide_diversity_pi": 0.015244,
+      "watterson_theta": 0.0091,
+      "tajima_d_approx": 0.006143
+    },
+    "POP2": {
+      "n_samples": 110,
+      "segregating_sites": 487,
+      "nucleotide_diversity_pi": 0.015361,
+      "watterson_theta": 0.009235,
+      "tajima_d_approx": 0.006126
+    },
+    "POP3": {
+      "n_samples": 114,
+      "segregating_sites": 491,
+      "nucleotide_diversity_pi": 0.015294,
+      "watterson_theta": 0.009248,
+      "tajima_d_approx": 0.006045
+    },
+    "POP4": {
+      "n_samples": 99,
+      "segregating_sites": 484,
+      "nucleotide_diversity_pi": 0.015476,
+      "watterson_theta": 0.009367,
+      "tajima_d_approx": 0.00611
+    }
+  },
+  "pairwise_hamming_distance": {
+    "POP1_vs_POP2": 0.0048,
+    "POP1_vs_POP3": 0.0035,
+    "POP1_vs_POP4": 0.004,
+    "POP2_vs_POP3": 0.0039,
+    "POP2_vs_POP4": 0.0046,
+    "POP3_vs_POP4": 0.0033
+  }
+}
