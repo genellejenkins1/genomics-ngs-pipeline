@@ -11,3 +11,6 @@ reads/
 # Jupyter
 .ipynb_checkpoints/
 **/.ipynb_checkpoints/
+# Tableau temp files
+tableau/.~*.twbr
+.~*.twbr
