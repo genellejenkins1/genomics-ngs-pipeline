@@ -61,7 +61,7 @@ def load_diversity(results_dir: Path) -> dict:
                 "n_samples": 112, "segregating_sites": 490,
                 "nucleotide_diversity_pi": 0.0153,
                 "watterson_theta": 0.0092,
-                "tajima_d_approx": 0.0061,
+                "tajima_d": 2.22,
             }
             for i in range(1, 5)
         },
@@ -98,7 +98,7 @@ def load_top_snps(results_dir: Path, n: int = 10) -> list[dict]:
 def build_prompt(metrics: dict, diversity: dict, top_snps: list[dict]) -> str:
     pops = diversity.get("per_population", {})
     avg_pi = sum(p["nucleotide_diversity_pi"] for p in pops.values()) / max(len(pops), 1)
-    avg_td = sum(p["tajima_d_approx"] for p in pops.values()) / max(len(pops), 1)
+    avg_td = sum(p["tajima_d"] for p in pops.values()) / max(len(pops), 1)
     avg_seg = sum(p["segregating_sites"] for p in pops.values()) / max(len(pops), 1)
 
     hamming = diversity.get("pairwise_hamming_distance", {})
@@ -113,7 +113,7 @@ def build_prompt(metrics: dict, diversity: dict, top_snps: list[dict]) -> str:
 
     pop_lines = "\n".join(
         f"  {pop}: n={d['n_samples']}, π={d['nucleotide_diversity_pi']:.5f}, "
-        f"θW={d['watterson_theta']:.5f}, D≈{d['tajima_d_approx']:.4f}"
+        f"θW={d['watterson_theta']:.5f}, D≈{d['tajima_d']:.4f}"
         for pop, d in pops.items()
     )
 
@@ -207,13 +207,13 @@ def call_llm(prompt: str) -> str | None:
 def template_report(metrics: dict, diversity: dict, top_snps: list[dict]) -> str:
     pops = diversity.get("per_population", {})
     acc = metrics.get("accuracy", 0.79)
-    auc = metrics.get("macro_roc_auc", 0.96)
+    auc = metrics.get("macro_roc_auc_ovr", metrics.get("macro_roc_auc", 0.96))
     f1 = metrics.get("macro_f1", 0.79)
     n = metrics.get("n_samples", 450)
-    nv = metrics.get("n_variants_after_qc", 487)
-    npop = metrics.get("n_populations", 4)
+    nv = metrics.get("n_snps_after_qc", metrics.get("n_variants_after_qc", 500))
+    npop = len(metrics.get("populations", [])) or metrics.get("n_populations", 4)
     avg_pi = sum(p["nucleotide_diversity_pi"] for p in pops.values()) / max(len(pops), 1)
-    avg_td = sum(p["tajima_d_approx"] for p in pops.values()) / max(len(pops), 1)
+    avg_td = sum(p["tajima_d"] for p in pops.values()) / max(len(pops), 1)
     top1 = top_snps[0] if top_snps else {}
 
     return textwrap.dedent(f"""\
@@ -233,11 +233,13 @@ def template_report(metrics: dict, diversity: dict, top_snps: list[dict]) -> str
 
         ## 3. Nucleotide Diversity & Neutrality Tests
         Mean nucleotide diversity (Tajima's π) across populations was {avg_pi:.5f},
-        consistent with neutral evolution in a moderately sized population.
-        Watterson's estimator (θW) closely tracks π in all populations, and the
-        approximate Tajima's D values (mean {avg_td:.4f}) are near zero, consistent
-        with neutral expectations and the absence of strong recent selection or
-        demographic bottlenecks in the simulated cohort.
+        exceeding Watterson's estimator (θW) in every population.  Tajima's D was
+        accordingly positive (mean {avg_td:.2f}).  This excess of intermediate-
+        frequency variants is expected from the simulation design: SNPs were drawn
+        with ancestral allele frequencies between 0.1 and 0.9, so rare variants are
+        absent (an ascertainment effect, as with genotyping arrays).  The positive D
+        should therefore not be read as evidence of balancing selection or a
+        population contraction.
 
         ## 4. Ancestry-Informative Variants
         The top ancestry-informative SNP identified by random-forest feature

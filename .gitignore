@@ -14,3 +14,8 @@ reads/
 # Tableau temp files
 tableau/.~*.twbr
 .~*.twbr
+# Upstream workflow outputs and synthetic test data (regenerated)
+.snakemake/
+ngs_results/
+test/
+config/samples.tsv

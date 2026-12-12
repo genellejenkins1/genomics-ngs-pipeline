@@ -11,8 +11,10 @@ flowchart TD
         sort --> markdup["GATK MarkDuplicates"]
         markdup --> HC["HaplotypeCaller → GVCF"]
         HC --> combine["CombineGVCFs"]
-        combine --> geno["GenotypeGVCFs → cohort VCF"]
-        STAR["STAR 2-pass (RNA-seq variant)"] --> markdup
+        combine --> gg["GenotypeGVCFs"]
+        gg --> geno["VariantFiltration → filtered cohort VCF"]
+        geno --> summ["variant_summary.tsv\nread QC · recall vs truth"]
+        testdata["make_test_data.py\nsynthetic reads + truth (CI)"] --> FASTQ
     end
 
     subgraph Simulation["Offline Simulation (no reads required)"]
@@ -28,7 +30,7 @@ flowchart TD
     subgraph downstream["Downstream Analysis"]
         geno_csv --> qc["MAF QC filter\n≥5% threshold"]
         qc --> pca["PCA\npopulation structure"]
-        qc --> clf["Random Forest\nancestry classifier\n5-fold stratified CV"]
+        qc --> clf["Random Forest\nancestry classifier\n5-fold stratified CV\n+ PCA-feature model\n+ 20% held-out test"]
         vcf --> biodiv["biopython_diversity.py\nπ · θW · Tajima's D\nconsensus FASTA"]
     end
 
@@ -36,7 +38,7 @@ flowchart TD
         pca --> pca_png["results/pca_population_structure.png"]
         clf --> cm_png["results/confusion_matrix.png"]
         clf --> snps_png["results/top_snps.png"]
-        clf --> metrics["results/metrics.json\nacc=0.79 · F1=0.79 · AUC=0.96"]
+        clf --> metrics["results/metrics.json\nRF acc=0.79 · AUC=0.96\nPCA+RF acc=0.92 · AUC=0.99"]
         biodiv --> div_json["results/diversity/\nnucleotide_diversity.json\nconsensus_sequences.fasta"]
         metrics --> llm["llm_variant_reporter.py\nResults section narrative\n(GPT-4o / Claude / template)"]
         div_json --> llm

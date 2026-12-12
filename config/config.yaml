@@ -1,0 +1,8 @@
+# Upstream workflow configuration.
+# Defaults point at the synthetic test dataset from workflow/scripts/make_test_data.py.
+# For real data: point `samples` at your own sheet and `reference` at your genome FASTA,
+# and leave `truth` empty.
+samples: config/samples.tsv
+reference: test/reference/genome.fa
+truth: test/truth_snps.tsv
+outdir: ngs_results

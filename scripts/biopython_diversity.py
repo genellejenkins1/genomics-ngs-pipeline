@@ -7,6 +7,7 @@ Reads the cohort VCF produced by simulate_genotypes.py, reconstructs
 per-sample haplotype sequences as Biopython Seq objects, then computes:
   - Nucleotide diversity (pi) per population
   - Watterson's theta (a classical neutrality estimator)
+  - Tajima's D (Tajima 1989 normalized neutrality test statistic)
   - Per-population consensus FASTA (exported via Bio.SeqIO)
   - Pairwise Hamming distances between population centroids
 
@@ -142,6 +143,30 @@ def watterson_theta(n_seqs: int, seg_sites: int, seq_len: int) -> float:
     return seg_sites / (a1 * seq_len)
 
 
+def tajimas_d(n_seqs: int, seg_sites: int, pi_per_site: float, seq_len: int):
+    """
+    Tajima's D (Tajima 1989): normalized difference between the mean number of
+    pairwise differences (k = pi * L) and Watterson's estimate (S / a1).
+
+        D = (k - S/a1) / sqrt(e1*S + e2*S*(S-1))
+
+    Returns None when undefined (fewer than 4 sequences or no segregating sites).
+    """
+    n, S = n_seqs, seg_sites
+    if n < 4 or S == 0:
+        return None
+    a1 = sum(1 / i for i in range(1, n))
+    a2 = sum(1 / i**2 for i in range(1, n))
+    b1 = (n + 1) / (3 * (n - 1))
+    b2 = 2 * (n**2 + n + 3) / (9 * n * (n - 1))
+    c1 = b1 - 1 / a1
+    c2 = b2 - (n + 2) / (a1 * n) + a2 / a1**2
+    e1 = c1 / a1
+    e2 = c2 / (a1**2 + a2)
+    k = pi_per_site * seq_len
+    return (k - S / a1) / (e1 * S + e2 * S * (S - 1)) ** 0.5
+
+
 def population_consensus(seqs: list[Seq]) -> Seq:
     """Majority-vote consensus sequence for a set of Seq objects."""
     if not seqs:
@@ -213,9 +238,9 @@ def main():
             "segregating_sites": seg,
             "nucleotide_diversity_pi": round(pi, 6),
             "watterson_theta": round(theta, 6),
-            "tajima_d_approx": round((pi - theta), 6) if theta > 0 else None,
+            "tajima_d": (round(td, 4) if (td := tajimas_d(n, seg, pi, args.chrom_len)) is not None else None),
         }
-        print(f"  {pop}: n={n}, seg_sites={seg}, pi={pi:.4f}, theta={theta:.4f}")
+        print(f"  {pop}: n={n}, seg_sites={seg}, pi={pi:.4f}, theta={theta:.4f}, D={diversity[pop]['tajima_d']}")
 
     # Export per-population consensus FASTA using Bio.SeqIO
     fasta_path = Path(args.out) / "consensus_sequences.fasta"
@@ -270,8 +295,8 @@ def main():
             fh.write(f"  Segregating sites:       {stats['segregating_sites']}\n")
             fh.write(f"  Nucleotide diversity pi: {stats['nucleotide_diversity_pi']:.6f}\n")
             fh.write(f"  Watterson's theta:       {stats['watterson_theta']:.6f}\n")
-            if stats["tajima_d_approx"] is not None:
-                fh.write(f"  Tajima's D (approx):     {stats['tajima_d_approx']:.6f}\n")
+            if stats["tajima_d"] is not None:
+                fh.write(f"  Tajima's D:              {stats['tajima_d']:.4f}\n")
 
         fh.write("\n\nPairwise Hamming distances (consensus sequences)\n")
         fh.write("-" * 40 + "\n")

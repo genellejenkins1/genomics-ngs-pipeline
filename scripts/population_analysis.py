@@ -7,6 +7,7 @@ leakage-aware cross-validation and full evaluation.
 
 Demonstrates: variant QC (MAF/missingness), dimensionality reduction (PCA) for
 population genetics, multiclass ML (accuracy / macro-F1 / one-vs-rest ROC-AUC),
+a leakage-safe PCA-feature model comparison, a stratified held-out test set,
 and SNP importance (the variants that drive ancestry separation).
 
 Usage:
@@ -18,7 +19,8 @@ import numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from sklearn.decomposition import PCA
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler, label_binarize
 from sklearn.metrics import (accuracy_score, f1_score, roc_auc_score,
                              confusion_matrix, classification_report, roc_curve)
@@ -36,6 +38,8 @@ def main():
     ap.add_argument("--samples", default="data/samples.csv")
     ap.add_argument("--maf", type=float, default=0.05)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--test-size", type=float, default=0.2)
+    ap.add_argument("--n-pcs", type=int, default=20)
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
 
     G = pd.read_csv(a.geno).values.astype(float)
@@ -84,6 +88,44 @@ def main():
     plt.xlabel("Predicted"); plt.ylabel("True"); plt.title("Ancestry confusion matrix")
     plt.tight_layout(); plt.savefig(f"{a.out}/confusion_matrix.png", dpi=130); plt.close()
 
+    # --- Model comparison: PCA features vs raw genotypes (leakage-safe) ---
+    # Scaling and PCA sit inside the pipeline, so they are re-fit on each training
+    # fold and never see the held-out fold.
+    pca_clf = make_pipeline(StandardScaler(), PCA(n_components=a.n_pcs, random_state=0),
+                            RandomForestClassifier(n_estimators=400, random_state=0, n_jobs=-1))
+    p_hat = cross_val_predict(pca_clf, G, y, cv=cv)
+    p_proba = cross_val_predict(pca_clf, G, y, cv=cv, method="predict_proba")
+    pca_metrics = {"accuracy": round(accuracy_score(y, p_hat), 4),
+                   "macro_f1": round(f1_score(y, p_hat, average="macro"), 4),
+                   "macro_roc_auc_ovr": round(float(roc_auc_score(Yb, p_proba, average="macro",
+                                                                  multi_class="ovr")), 4)}
+    print(f"PCA({a.n_pcs})+RF (5-fold CV): accuracy={pca_metrics['accuracy']:.3f}  "
+          f"macro-F1={pca_metrics['macro_f1']:.3f}  macro ROC-AUC(OvR)={pca_metrics['macro_roc_auc_ovr']:.3f}")
+
+    # --- Held-out test set: fit on 80%, evaluate once on the untouched 20% ---
+    G_tr, G_te, y_tr, y_te = train_test_split(G, y, test_size=a.test_size, stratify=y,
+                                              random_state=0)
+    hold = RandomForestClassifier(n_estimators=400, random_state=0, n_jobs=-1).fit(G_tr, y_tr)
+    te_hat, te_proba = hold.predict(G_te), hold.predict_proba(G_te)
+    holdout = {"n_train": int(len(y_tr)), "n_test": int(len(y_te)),
+               "accuracy": round(accuracy_score(y_te, te_hat), 4),
+               "macro_f1": round(f1_score(y_te, te_hat, average="macro"), 4),
+               "macro_roc_auc_ovr": round(float(roc_auc_score(
+                   label_binarize(y_te, classes=classes), te_proba,
+                   average="macro", multi_class="ovr")), 4)}
+    pca_hold = pca_clf.fit(G_tr, y_tr)
+    pt_hat, pt_proba = pca_hold.predict(G_te), pca_hold.predict_proba(G_te)
+    holdout["pca_rf"] = {"accuracy": round(accuracy_score(y_te, pt_hat), 4),
+                         "macro_f1": round(f1_score(y_te, pt_hat, average="macro"), 4),
+                         "macro_roc_auc_ovr": round(float(roc_auc_score(
+                             label_binarize(y_te, classes=classes), pt_proba,
+                             average="macro", multi_class="ovr")), 4)}
+    print(f"Held-out test (n={holdout['n_test']}), raw RF: accuracy={holdout['accuracy']:.3f}  "
+          f"macro-F1={holdout['macro_f1']:.3f}  macro ROC-AUC(OvR)={holdout['macro_roc_auc_ovr']:.3f}")
+    hp = holdout["pca_rf"]
+    print(f"Held-out test (n={holdout['n_test']}), PCA+RF: accuracy={hp['accuracy']:.3f}  "
+          f"macro-F1={hp['macro_f1']:.3f}  macro ROC-AUC(OvR)={hp['macro_roc_auc_ovr']:.3f}")
+
     # top ancestry-informative SNPs
     clf.fit(G, y)
     snp_ids = pd.read_csv(a.geno, nrows=0).columns[keep]
@@ -98,7 +140,9 @@ def main():
                "macro_f1": round(f1, 4), "macro_roc_auc_ovr": round(float(auc), 4),
                "pc1_var": round(float(pcs.explained_variance_ratio_[0]), 4),
                "pc2_var": round(float(pcs.explained_variance_ratio_[1]), 4),
-               "top_snps": [k for k, _ in imp]},
+               "top_snps": [k for k, _ in imp],
+               "evaluation": "5-fold stratified cross-validation on all samples (primary)",
+               "pca_rf_cv": pca_metrics, "holdout_test": holdout},
               open(f"{a.out}/metrics.json", "w"), indent=2)
     print(f"Artifacts -> {a.out}/pca_population_structure.png, confusion_matrix.png, "
           f"top_snps.png, metrics.json")
