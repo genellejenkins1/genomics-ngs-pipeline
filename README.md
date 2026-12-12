@@ -25,11 +25,13 @@ Snakemake, variant analysis, population genetics, ML on genomic data) end to end
 
 ![PCA Population Structure](docs/genomics_screenshot2.png)
 
-**Nucleotide diversity** — π vs Watterson's θ, Tajima's D, and segregating sites per population (Biopython):
+**Nucleotide diversity** — π vs Watterson's θ, Tajima's D, and segregating sites per population
+*(screenshot shows the earlier one-sequence-per-sample D ≈ +2.2; current values are ≈ +4.2)*:
 
 ![Nucleotide Diversity](docs/genomics_screenshot3.png)
 
-**Tableau dashboard** — PCA scatter, pairwise distance heatmap, diversity bars, Tajima's D, and top SNP ranking:
+**Tableau dashboard** — PCA scatter, pairwise distance heatmap, diversity bars, Tajima's D, and top SNP ranking
+*(screenshot predates the real top-SNP export and the 2n-chromosome Tajima's D; re-export pending)*:
 
 ![Tableau Dashboard](docs/genomics_tableau.png)
 
@@ -78,9 +80,12 @@ For real data, point `config/config.yaml` at your own sample sheet and reference
 - reports **accuracy, macro-F1, one-vs-rest ROC-AUC**, a confusion matrix, and the
   **top ancestry-informative SNPs**.
 
-`scripts/biopython_diversity.py` reconstructs per-sample sequences as Biopython `Seq`
-objects and computes per-population **nucleotide diversity (π)**, **Watterson's θ**, and
-**Tajima's D** (Tajima 1989), plus consensus FASTA via `Bio.SeqIO`.
+`scripts/biopython_diversity.py` computes per-population **nucleotide diversity (π)**,
+**Watterson's θ**, and **Tajima's D** (Tajima 1989, full variance constants) from allele
+counts over all 2n chromosomes (phase-independent), and writes a per-population consensus
+FASTA with Biopython `Seq` / `SeqRecord` / `SeqIO`. π and θW are reported per analysed
+variant site. The D implementation matches an independent site-frequency-spectrum
+calculation and gives D ≈ 0 on a neutral (1/i) spectrum.
 
 `scripts/simulate_genotypes.py` generates a population-structured cohort (Balding–
 Nichols model) and a real **VCF**, so the whole downstream runs with no external data.
@@ -92,7 +97,7 @@ Swap in a 1000 Genomes / GATK-produced VCF (load via scikit-allel or pysam) for 
 ```bash
 pip install -r requirements.txt
 python scripts/simulate_genotypes.py          # -> data/genotypes.csv, samples.csv, cohort.vcf
-python scripts/biopython_diversity.py         # -> results/diversity/ (pi, Watterson's theta, FASTA)
+python scripts/biopython_diversity.py         # -> results/diversity/ (pi, Watterson's theta, Tajima's D, FASTA)
 python scripts/population_analysis.py --out results
 python scripts/llm_variant_reporter.py        # -> LLM-generated results section (template or GPT/Claude)
 python tableau/export_for_tableau.py          # -> tableau/*.csv (open genomics_dashboard.twb in Tableau Public)
@@ -110,14 +115,17 @@ jupyter notebook notebooks/population_genetics_eda.ipynb  # -> interactive analy
 PCA helps because ancestry signal is spread thinly across hundreds of SNPs; the leading
 components pool it into a few strong features.
 
-**Tajima's D ≈ +2.2 in every population.** This is expected from the simulation, not a
-biological signal: SNPs are drawn at intermediate ancestral frequencies (0.1 to 0.9), so
-rare variants are absent and π exceeds θW (the same ascertainment bias seen with
-genotyping arrays).
+**Tajima's D ≈ +4.1 to +4.3 in every population.** This is expected from the simulation,
+not a biological signal: SNPs are drawn at intermediate ancestral frequencies (0.1 to 0.9)
+and only polymorphic sites are kept, so rare variants are absent and π far exceeds θW (the
+same ascertainment bias seen with genotyping arrays). Real inference about selection or
+demography needs full sequence data and a coalescent null model.
 
-Artifacts in [`results/`](results/): `pca_population_structure.png` (clear clustering),
-`confusion_matrix.png` (errors concentrate between the closest populations, as expected),
-`top_snps.png`, `metrics.json`.
+Artifacts in [`results/`](results/): `pca_population_structure.png` (populations overlap
+heavily at this Fst; PC1 explains ~1.3% of variance), `confusion_matrix.png`,
+`top_snps.png`, `top_snps.csv` (real RF importances with chromosome, position and MAF),
+`metrics.json`. The Tableau export and report generator read these files directly and
+stop with a clear error if an upstream step hasn't run; they never substitute placeholder data.
 
 > The Fst is deliberately low so the task is non-trivial and the metrics are realistic.
 > On real continental-scale data, ancestry separation is typically much sharper.

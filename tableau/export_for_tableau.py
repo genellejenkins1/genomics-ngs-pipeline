@@ -49,9 +49,8 @@ def load_diversity(results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
                 "nucleotide_diversity_pi": d["nucleotide_diversity_pi"],
                 "watterson_theta": d["watterson_theta"],
                 "tajima_d": d["tajima_d"],
-                "pi_gt_theta": "Excess intermediate-frequency variants (D > 0)"
-                               if d["nucleotide_diversity_pi"] > d["watterson_theta"]
-                               else "Excess rare variants (D < 0)",
+                # Column name kept for the workbook; values are the sign of Tajima's D
+                "pi_gt_theta": d["tajima_d_interpretation"],
             })
         pops_df = pd.DataFrame(pops)
 
@@ -66,31 +65,7 @@ def load_diversity(results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
             })
         pairs_df = pd.DataFrame(pairs)
     else:
-        # Synthetic fallback
-        rng = np.random.default_rng(42)
-        pops_df = pd.DataFrame([
-            {"population": f"POP{i}", "n_samples": int(rng.integers(90, 130)),
-             "segregating_sites": int(rng.integers(480, 500)),
-             "nucleotide_diversity_pi": round(0.0152 + rng.uniform(-0.001, 0.001), 5),
-             "watterson_theta": round(0.0092 + rng.uniform(-0.0005, 0.0005), 5),
-             "tajima_d": round(2.2 + rng.uniform(-0.05, 0.05), 4),
-             "pi_gt_theta": "Excess intermediate-frequency variants (D > 0)"}
-            for i in range(1, 5)
-        ])
-        pairs_df = pd.DataFrame([
-            {"population_a": "POP1", "population_b": "POP2", "hamming_distance": 0.0048,
-             "similarity_pct": 99.52, "pair_label": "POP1 vs POP2"},
-            {"population_a": "POP1", "population_b": "POP3", "hamming_distance": 0.0035,
-             "similarity_pct": 99.65, "pair_label": "POP1 vs POP3"},
-            {"population_a": "POP1", "population_b": "POP4", "hamming_distance": 0.0040,
-             "similarity_pct": 99.60, "pair_label": "POP1 vs POP4"},
-            {"population_a": "POP2", "population_b": "POP3", "hamming_distance": 0.0039,
-             "similarity_pct": 99.61, "pair_label": "POP2 vs POP3"},
-            {"population_a": "POP2", "population_b": "POP4", "hamming_distance": 0.0046,
-             "similarity_pct": 99.54, "pair_label": "POP2 vs POP4"},
-            {"population_a": "POP3", "population_b": "POP4", "hamming_distance": 0.0033,
-             "similarity_pct": 99.67, "pair_label": "POP3 vs POP4"},
-        ])
+        raise FileNotFoundError(f"{path} not found. Run scripts/biopython_diversity.py first.")
     return pops_df, pairs_df
 
 
@@ -115,49 +90,20 @@ def load_pca_coords(results_dir: Path, data_dir: Path) -> pd.DataFrame:
         df["population"] = samples["population"].values if "population" in samples.columns \
             else "UNK"
         variance_explained = pca.explained_variance_ratio_
+        # Note: PCA here is on all simulated SNPs (no MAF filter); scripts/population_analysis.py
+        # runs PCA after QC. Both are on the same simulated cohort.
         df["pc1_variance_pct"] = round(variance_explained[0] * 100, 2)
         df["pc2_variance_pct"] = round(variance_explained[1] * 100, 2)
         return df
 
-    # Synthetic fallback
-    rng = np.random.default_rng(42)
-    rows = []
-    for pop_i, pop in enumerate(["POP1", "POP2", "POP3", "POP4"]):
-        n = 112
-        center = rng.uniform(-3, 3, size=2)
-        pc = rng.standard_normal((n, 2)) * 0.8 + center
-        for i in range(n):
-            rows.append({
-                "sample_id": f"S{pop}_{i:03d}",
-                "population": pop,
-                "PC1": round(float(pc[i, 0]), 4),
-                "PC2": round(float(pc[i, 1]), 4),
-                "PC3": round(float(rng.standard_normal()), 4),
-                "pc1_variance_pct": 18.4,
-                "pc2_variance_pct": 12.1,
-            })
-    return pd.DataFrame(rows)
+    raise FileNotFoundError(f"{samples_path} / {geno_path} not found. Run scripts/simulate_genotypes.py first.")
 
 
 def load_top_snps(results_dir: Path, n: int = 20) -> pd.DataFrame:
-    import csv
     path = results_dir / "top_snps.csv"
     if path.exists():
-        df = pd.read_csv(path)
-        return df.head(n)
-    rng = np.random.default_rng(42)
-    return pd.DataFrame([
-        {"rank": i + 1,
-         "snp_id": f"rs{1_000_000 + i * 7}",
-         "importance": round(0.045 - i * 0.0018, 4),
-         "chromosome": str((i % 22) + 1),
-         "position": 1_000_000 + i * 150_000,
-         "maf": round(0.12 + i * 0.02 + float(rng.uniform(-0.01, 0.01)), 3),
-         "cumulative_importance_pct": round(sum(
-             0.045 - j * 0.0018 for j in range(i + 1)
-         ) / 0.5 * 100, 1)}
-        for i in range(n)
-    ])
+        return pd.read_csv(path).head(n)
+    raise FileNotFoundError(f"{path} not found. Run scripts/population_analysis.py first.")
 
 
 def load_metrics(results_dir: Path) -> dict:
@@ -166,12 +112,11 @@ def load_metrics(results_dir: Path) -> dict:
         with open(path) as f:
             raw = json.load(f)
         # Normalise key names so downstream code is consistent
-        raw.setdefault("macro_roc_auc", raw.get("macro_roc_auc_ovr", 0.96))
-        raw.setdefault("n_variants_after_qc", raw.get("n_snps_after_qc", 487))
-        raw.setdefault("n_populations", len(raw.get("populations", [])) or 4)
+        raw.setdefault("macro_roc_auc", raw.get("macro_roc_auc_ovr"))
+        raw.setdefault("n_variants_after_qc", raw.get("n_snps_after_qc"))
+        raw.setdefault("n_populations", len(raw.get("populations", [])))
         return raw
-    return {"accuracy": 0.79, "macro_f1": 0.79, "macro_roc_auc": 0.96,
-            "n_samples": 450, "n_variants_after_qc": 487, "n_populations": 4}
+    raise FileNotFoundError(f"{path} not found. Run scripts/population_analysis.py first.")
 
 
 # ---------------------------------------------------------------------------

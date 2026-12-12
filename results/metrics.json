@@ -7,9 +7,9 @@
     "POP3",
     "POP4"
   ],
-  "accuracy": 0.7911,
-  "macro_f1": 0.7874,
-  "macro_roc_auc_ovr": 0.9638,
+  "accuracy": 0.7889,
+  "macro_f1": 0.7853,
+  "macro_roc_auc_ovr": 0.9643,
   "pc1_var": 0.0129,
   "pc2_var": 0.0112,
   "top_snps": [
@@ -24,10 +24,10 @@
     "rs1265",
     "rs1236",
     "rs1206",
+    "rs1372",
     "rs1097",
-    "rs1086",
     "rs1366",
-    "rs1372"
+    "rs1086"
   ],
   "evaluation": "5-fold stratified cross-validation on all samples (primary)",
   "pca_rf_cv": {
@@ -39,8 +39,8 @@
     "n_train": 360,
     "n_test": 90,
     "accuracy": 0.8,
-    "macro_f1": 0.789,
-    "macro_roc_auc_ovr": 0.9591,
+    "macro_f1": 0.7878,
+    "macro_roc_auc_ovr": 0.9579,
     "pca_rf": {
       "accuracy": 0.8778,
       "macro_f1": 0.8775,

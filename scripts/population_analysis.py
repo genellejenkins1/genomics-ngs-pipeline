@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--geno", default="data/genotypes.csv")
     ap.add_argument("--samples", default="data/samples.csv")
     ap.add_argument("--maf", type=float, default=0.05)
+    ap.add_argument("--vcf", default="data/cohort.vcf", help="for SNP chromosome/position")
     ap.add_argument("--out", default="results")
     ap.add_argument("--test-size", type=float, default=0.2)
     ap.add_argument("--n-pcs", type=int, default=20)
@@ -129,7 +130,29 @@ def main():
     # top ancestry-informative SNPs
     clf.fit(G, y)
     snp_ids = pd.read_csv(a.geno, nrows=0).columns[keep]
-    imp = sorted(zip(snp_ids, clf.feature_importances_), key=lambda x: -x[1])[:15]
+    all_imp = sorted(zip(snp_ids, clf.feature_importances_), key=lambda x: -x[1])
+    imp = all_imp[:15]
+
+    # Real top-SNP table for Tableau / the report (chromosome + position from the VCF)
+    loci = {}
+    if os.path.exists(a.vcf):
+        with open(a.vcf) as fh:
+            for line in fh:
+                if line.startswith("#"):
+                    continue
+                f = line.split("\t", 3)
+                loci[f[2]] = (f[0], int(f[1]))
+    af = dict(zip(snp_ids, G.mean(0) / 2))
+    total = float(sum(v for _, v in all_imp))
+    rows, cum = [], 0.0
+    for rank, (sid, v) in enumerate(all_imp[:20], start=1):
+        cum += v
+        chrom, pos = loci.get(sid, ("NA", -1))
+        rows.append({"rank": rank, "snp_id": sid, "importance": round(float(v), 5),
+                     "chromosome": chrom, "position": pos,
+                     "maf": round(float(min(af[sid], 1 - af[sid])), 3),
+                     "cumulative_importance_pct": round(100 * cum / total, 2)})
+    pd.DataFrame(rows).to_csv(f"{a.out}/top_snps.csv", index=False)
     plt.figure(figsize=(6, 5))
     plt.barh([k for k, _ in imp][::-1], [v for _, v in imp][::-1], color="#34a853")
     plt.title("Top ancestry-informative SNPs (RF importance)")
@@ -145,7 +168,7 @@ def main():
                "pca_rf_cv": pca_metrics, "holdout_test": holdout},
               open(f"{a.out}/metrics.json", "w"), indent=2)
     print(f"Artifacts -> {a.out}/pca_population_structure.png, confusion_matrix.png, "
-          f"top_snps.png, metrics.json")
+          f"top_snps.png, top_snps.csv, metrics.json")
 
 
 if __name__ == "__main__":
