@@ -28,5 +28,23 @@
     "rs1086",
     "rs1366",
     "rs1372"
-  ]
+  ],
+  "evaluation": "5-fold stratified cross-validation on all samples (primary)",
+  "pca_rf_cv": {
+    "accuracy": 0.9156,
+    "macro_f1": 0.9142,
+    "macro_roc_auc_ovr": 0.9877
+  },
+  "holdout_test": {
+    "n_train": 360,
+    "n_test": 90,
+    "accuracy": 0.8,
+    "macro_f1": 0.789,
+    "macro_roc_auc_ovr": 0.9591,
+    "pca_rf": {
+      "accuracy": 0.8778,
+      "macro_f1": 0.8775,
+      "macro_roc_auc_ovr": 0.9863
+    }
+  }
 }

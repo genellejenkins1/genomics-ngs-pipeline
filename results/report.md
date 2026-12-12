@@ -1,5 +1,5 @@
 # Population Genetics Analysis Report
-**Generated:** 2026-06-17
+**Generated:** 2026-12-12
 **Mode:** template
 **Pipeline:** simulate_genotypes → population_analysis → biopython_diversity → llm_variant_reporter
 
@@ -8,7 +8,7 @@
 ## 1. Cohort & QC Summary
 The analysis cohort comprised 450 simulated diploid individuals across
 4 populations.  After minor-allele frequency filtering (MAF ≥ 5%),
-487 biallelic SNPs were retained for downstream analysis.
+500 biallelic SNPs were retained for downstream analysis.
 
 ## 2. Population Structure
 Principal component analysis of the genotype matrix revealed clear
@@ -21,11 +21,13 @@ deliberately low Fst, which makes ancestry assignment non-trivial.
 
 ## 3. Nucleotide Diversity & Neutrality Tests
 Mean nucleotide diversity (Tajima's π) across populations was 0.01534,
-consistent with neutral evolution in a moderately sized population.
-Watterson's estimator (θW) closely tracks π in all populations, and the
-approximate Tajima's D values (mean 0.0061) are near zero, consistent
-with neutral expectations and the absence of strong recent selection or
-demographic bottlenecks in the simulated cohort.
+exceeding Watterson's estimator (θW) in every population.  Tajima's D was
+accordingly positive (mean 2.22).  This excess of intermediate-
+frequency variants is expected from the simulation design: SNPs were drawn
+with ancestral allele frequencies between 0.1 and 0.9, so rare variants are
+absent (an ascertainment effect, as with genotyping arrays).  The positive D
+should therefore not be read as evidence of balancing selection or a
+population contraction.
 
 ## 4. Ancestry-Informative Variants
 The top ancestry-informative SNP identified by random-forest feature

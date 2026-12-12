@@ -1,5 +1,5 @@
 population,n_samples,segregating_sites,nucleotide_diversity_pi,watterson_theta,tajima_d,pi_gt_theta
-POP1,127,493,0.015244,0.0091,0.006143,Expansion signal
-POP2,110,487,0.015361,0.009235,0.006126,Expansion signal
-POP3,114,491,0.015294,0.009248,0.006045,Expansion signal
-POP4,99,484,0.015476,0.009367,0.00611,Expansion signal
+POP1,127,493,0.015244,0.0091,2.2426,Excess intermediate-frequency variants (D > 0)
+POP2,110,487,0.015361,0.009235,2.2306,Excess intermediate-frequency variants (D > 0)
+POP3,114,491,0.015294,0.009248,2.1914,Excess intermediate-frequency variants (D > 0)
+POP4,99,484,0.015476,0.009367,2.2142,Excess intermediate-frequency variants (D > 0)

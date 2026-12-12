@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  run-pipeline:
+  downstream-analysis:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,3 +34,46 @@ jobs:
 
       - name: Tableau export
         run: python tableau/export_for_tableau.py
+
+  ngs-workflow:
+    # Executes the upstream Snakemake workflow end to end (FASTQ -> filtered cohort VCF)
+    # on a small synthetic dataset, then checks the calls against the planted truth set.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: workflow/envs/ci.yaml
+          cache-environment: true
+
+      - name: Generate synthetic test reads and reference
+        run: python workflow/scripts/make_test_data.py
+
+      - name: Snakemake dry run
+        run: snakemake -n --cores 2
+
+      - name: Run FASTQ-to-VCF workflow
+        run: snakemake --cores 2
+
+      - name: Check variant calls against truth set
+        run: |
+          cat ngs_results/variant_summary.tsv
+          python - <<'PY'
+          import csv
+          rows = list(csv.DictReader(open("ngs_results/variant_summary.tsv"), delimiter="\t"))
+          bad = [r["sample"] for r in rows if float(r["recall"]) < 0.95 or float(r["precision"]) < 0.95]
+          assert not bad, f"recall/precision below 0.95 for {bad}"
+          print(f"OK: {len(rows)} samples pass recall/precision >= 0.95")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ngs-results
+          path: |
+            ngs_results/cohort.filtered.vcf.gz
+            ngs_results/variant_summary.tsv
+            ngs_results/qc/*.html

@@ -12,25 +12,25 @@ POP1 (n=127)
   Segregating sites:       493
   Nucleotide diversity pi: 0.015244
   Watterson's theta:       0.009100
-  Tajima's D (approx):     0.006143
+  Tajima's D:              2.2426
 
 POP2 (n=110)
   Segregating sites:       487
   Nucleotide diversity pi: 0.015361
   Watterson's theta:       0.009235
-  Tajima's D (approx):     0.006126
+  Tajima's D:              2.2306
 
 POP3 (n=114)
   Segregating sites:       491
   Nucleotide diversity pi: 0.015294
   Watterson's theta:       0.009248
-  Tajima's D (approx):     0.006045
+  Tajima's D:              2.1914
 
 POP4 (n=99)
   Segregating sites:       484
   Nucleotide diversity pi: 0.015476
   Watterson's theta:       0.009367
-  Tajima's D (approx):     0.006110
+  Tajima's D:              2.2142
 
 
 Pairwise Hamming distances (consensus sequences)

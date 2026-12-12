@@ -1,55 +1,146 @@
-# Snakefile — upstream NGS variant-calling workflow (FASTQ -> VCF)
-# Documents the standard germline short-variant pipeline (BWA-MEM + GATK), the
-# BWA/STAR/GATK skills listed on my resume. Run with: snakemake --cores 8 --use-conda
+# Snakefile: upstream NGS germline short-variant workflow (FASTQ -> filtered cohort VCF)
 #
-# This is the REAL upstream that produces data/cohort.vcf in production. For the
-# offline demo, scripts/simulate_genotypes.py stands in for it.
+# Follows the GATK germline best-practice flow:
+#   fastp QC/trim -> BWA-MEM align -> samtools sort/index -> GATK MarkDuplicates
+#   -> HaplotypeCaller (GVCF) -> CombineGVCFs -> GenotypeGVCFs -> VariantFiltration
+#   -> summary table (read QC, variant counts, recall vs truth when available)
+#
+# Samples come from config/samples.tsv (sample, r1, r2). A tiny synthetic dataset
+# for testing is produced by workflow/scripts/make_test_data.py.
+#
+# Run (tools already on PATH):   snakemake --cores 4
+# Run (per-rule conda envs):     snakemake --cores 4 --use-conda
+# Dry run:                       snakemake -n
 
-SAMPLES = ["S0001", "S0002", "S0003"]          # extend from a samples.tsv
-REF = "reference/genome.fa"
+import csv
+
+configfile: "config/config.yaml"
+
+with open(config["samples"]) as fh:
+    SAMPLE_SHEET = {r["sample"]: r for r in csv.DictReader(fh, delimiter="\t")}
+SAMPLES = sorted(SAMPLE_SHEET)
+REF = config["reference"]
+OUT = config.get("outdir", "ngs_results")
+
 
 rule all:
-    input: "results/cohort.vcf.gz"
+    input:
+        f"{OUT}/cohort.filtered.vcf.gz",
+        f"{OUT}/variant_summary.tsv",
+        expand(f"{OUT}/qc/{{sample}}.fastp.json", sample=SAMPLES),
+
+
+rule index_reference:
+    input: REF
+    output:
+        multiext(REF, ".amb", ".ann", ".bwt", ".pac", ".sa", ".fai"),
+        dict=REF.rsplit(".", 1)[0] + ".dict",
+    conda: "envs/gatk.yaml"
+    shell:
+        "bwa index {input} && samtools faidx {input} && "
+        "gatk CreateSequenceDictionary -R {input} -O {output.dict}"
+
 
 rule fastp_qc:
-    input: r1="reads/{sample}_R1.fastq.gz", r2="reads/{sample}_R2.fastq.gz"
-    output: r1="trimmed/{sample}_R1.fq.gz", r2="trimmed/{sample}_R2.fq.gz",
-            html="qc/{sample}.html"
+    input:
+        r1=lambda w: SAMPLE_SHEET[w.sample]["r1"],
+        r2=lambda w: SAMPLE_SHEET[w.sample]["r2"],
+    output:
+        r1=f"{OUT}/trimmed/{{sample}}_R1.fq.gz",
+        r2=f"{OUT}/trimmed/{{sample}}_R2.fq.gz",
+        html=f"{OUT}/qc/{{sample}}.fastp.html",
+        json=f"{OUT}/qc/{{sample}}.fastp.json",
     conda: "envs/align.yaml"
-    shell: "fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} "
-           "-h {output.html}"
+    shell:
+        "fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} "
+        "-h {output.html} -j {output.json} 2> /dev/null"
+
 
 rule bwa_map:
-    input: ref=REF, r1="trimmed/{sample}_R1.fq.gz", r2="trimmed/{sample}_R2.fq.gz"
-    output: "aligned/{sample}.sorted.bam"
-    threads: 8
+    input:
+        ref=REF,
+        idx=rules.index_reference.output,
+        r1=f"{OUT}/trimmed/{{sample}}_R1.fq.gz",
+        r2=f"{OUT}/trimmed/{{sample}}_R2.fq.gz",
+    output:
+        bam=f"{OUT}/aligned/{{sample}}.sorted.bam",
+        bai=f"{OUT}/aligned/{{sample}}.sorted.bam.bai",
+    threads: 4
     conda: "envs/align.yaml"
     shell:
-        "bwa mem -t {threads} -R '@RG\\tID:{wildcards.sample}\\tSM:{wildcards.sample}' "
-        "{input.ref} {input.r1} {input.r2} | samtools sort -@ {threads} -o {output} && "
-        "samtools index {output}"
+        "bwa mem -t {threads} -R '@RG\\tID:{wildcards.sample}\\tSM:{wildcards.sample}\\tPL:ILLUMINA' "
+        "{input.ref} {input.r1} {input.r2} 2> /dev/null | "
+        "samtools sort -@ {threads} -o {output.bam} - && samtools index {output.bam}"
+
 
 rule mark_duplicates:
-    input: "aligned/{sample}.sorted.bam"
-    output: bam="dedup/{sample}.bam", metrics="dedup/{sample}.metrics.txt"
-    conda: "envs/gatk.yaml"
-    shell: "gatk MarkDuplicates -I {input} -O {output.bam} -M {output.metrics} && "
-           "samtools index {output.bam}"
-
-rule haplotype_caller:
-    input: ref=REF, bam="dedup/{sample}.bam"
-    output: "gvcf/{sample}.g.vcf.gz"
-    conda: "envs/gatk.yaml"
-    shell: "gatk HaplotypeCaller -R {input.ref} -I {input.bam} -O {output} -ERC GVCF"
-
-rule joint_genotype:
-    input: gvcfs=expand("gvcf/{s}.g.vcf.gz", s=SAMPLES), ref=REF
-    output: "results/cohort.vcf.gz"
+    input: f"{OUT}/aligned/{{sample}}.sorted.bam"
+    output:
+        bam=f"{OUT}/dedup/{{sample}}.bam",
+        metrics=f"{OUT}/dedup/{{sample}}.metrics.txt",
     conda: "envs/gatk.yaml"
     shell:
-        "gatk CombineGVCFs -R {input.ref} "
-        + " ".join(f"-V gvcf/{{s}}.g.vcf.gz" for _ in [0]) +
-        " -O cohort.g.vcf.gz && "
-        "gatk GenotypeGVCFs -R {input.ref} -V cohort.g.vcf.gz -O {output}"
+        "gatk MarkDuplicates -I {input} -O {output.bam} -M {output.metrics} "
+        "--QUIET true --VERBOSITY ERROR && samtools index {output.bam}"
 
-# RNA-seq variant alternative: swap bwa_map for a STAR 2-pass alignment rule.
+
+rule haplotype_caller:
+    input:
+        ref=REF,
+        idx=rules.index_reference.output,
+        bam=f"{OUT}/dedup/{{sample}}.bam",
+    output: f"{OUT}/gvcf/{{sample}}.g.vcf.gz"
+    conda: "envs/gatk.yaml"
+    shell:
+        "gatk HaplotypeCaller -R {input.ref} -I {input.bam} -O {output} -ERC GVCF "
+        "--verbosity ERROR"
+
+
+rule combine_gvcfs:
+    input:
+        ref=REF,
+        gvcfs=expand(f"{OUT}/gvcf/{{s}}.g.vcf.gz", s=SAMPLES),
+    output: f"{OUT}/cohort.g.vcf.gz"
+    params:
+        vargs=lambda w, input: " ".join(f"-V {g}" for g in input.gvcfs),
+    conda: "envs/gatk.yaml"
+    shell:
+        "gatk CombineGVCFs -R {input.ref} {params.vargs} -O {output} --verbosity ERROR"
+
+
+rule genotype_gvcfs:
+    input:
+        ref=REF,
+        gvcf=f"{OUT}/cohort.g.vcf.gz",
+    output: f"{OUT}/cohort.vcf.gz"
+    conda: "envs/gatk.yaml"
+    shell:
+        "gatk GenotypeGVCFs -R {input.ref} -V {input.gvcf} -O {output} --verbosity ERROR"
+
+
+rule hard_filter:
+    # GATK recommended hard filters for SNPs when VQSR is not possible (small cohorts).
+    input:
+        ref=REF,
+        vcf=f"{OUT}/cohort.vcf.gz",
+    output: f"{OUT}/cohort.filtered.vcf.gz"
+    conda: "envs/gatk.yaml"
+    shell:
+        "gatk VariantFiltration -R {input.ref} -V {input.vcf} -O {output} "
+        "--filter-name QD2 --filter-expression 'QD < 2.0' "
+        "--filter-name FS60 --filter-expression 'FS > 60.0' "
+        "--filter-name MQ40 --filter-expression 'MQ < 40.0' "
+        "--filter-name SOR3 --filter-expression 'SOR > 3.0' "
+        "--verbosity ERROR"
+
+
+rule variant_summary:
+    input:
+        vcf=f"{OUT}/cohort.filtered.vcf.gz",
+        qc=expand(f"{OUT}/qc/{{sample}}.fastp.json", sample=SAMPLES),
+    output: f"{OUT}/variant_summary.tsv"
+    params:
+        truth=config.get("truth", ""),
+    shell:
+        "python workflow/scripts/summarize_vcf.py --vcf {input.vcf} "
+        "--qc {input.qc} --truth '{params.truth}' --out {output}"

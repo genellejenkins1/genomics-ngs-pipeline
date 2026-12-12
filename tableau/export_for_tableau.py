@@ -48,9 +48,10 @@ def load_diversity(results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
                 "segregating_sites": d["segregating_sites"],
                 "nucleotide_diversity_pi": d["nucleotide_diversity_pi"],
                 "watterson_theta": d["watterson_theta"],
-                "tajima_d": d["tajima_d_approx"],
-                "pi_gt_theta": "Expansion signal" if d["nucleotide_diversity_pi"] > d["watterson_theta"]
-                               else "Contraction/Selection signal",
+                "tajima_d": d["tajima_d"],
+                "pi_gt_theta": "Excess intermediate-frequency variants (D > 0)"
+                               if d["nucleotide_diversity_pi"] > d["watterson_theta"]
+                               else "Excess rare variants (D < 0)",
             })
         pops_df = pd.DataFrame(pops)
 
@@ -72,8 +73,8 @@ def load_diversity(results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
              "segregating_sites": int(rng.integers(480, 500)),
              "nucleotide_diversity_pi": round(0.0152 + rng.uniform(-0.001, 0.001), 5),
              "watterson_theta": round(0.0092 + rng.uniform(-0.0005, 0.0005), 5),
-             "tajima_d": round(0.006 + rng.uniform(-0.001, 0.001), 5),
-             "pi_gt_theta": "Expansion signal"}
+             "tajima_d": round(2.2 + rng.uniform(-0.05, 0.05), 4),
+             "pi_gt_theta": "Excess intermediate-frequency variants (D > 0)"}
             for i in range(1, 5)
         ])
         pairs_df = pd.DataFrame([
