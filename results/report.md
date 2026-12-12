@@ -31,7 +31,7 @@ population contraction; D is reported here to demonstrate the computation.
 ## 4. Ancestry-Informative Variants
 The top ancestry-informative SNP identified by random-forest feature
 importance was rs1106 (chr1,
-importance = 0.00766).  Importances are small and
+importance = 0.00757).  Importances are small and
 evenly spread, as expected when many loci each carry a little ancestry
 information at low Fst.
 
