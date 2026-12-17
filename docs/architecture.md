@@ -40,7 +40,7 @@ flowchart TD
         clf --> snps_png["results/top_snps.png"]
         clf --> metrics["results/metrics.json\nRF acc=0.79 · AUC=0.96\nPCA+RF acc=0.92 · AUC=0.99"]
         biodiv --> div_json["results/diversity/\nnucleotide_diversity.json\nconsensus_sequences.fasta"]
-        metrics --> llm["llm_variant_reporter.py\nResults section narrative\n(GPT-4o / Claude / template)"]
+        metrics --> llm["llm_variant_reporter.py\nResults section narrative\n(GPT-4o-mini / Claude Haiku / template)"]
         div_json --> llm
         llm --> report["results/report.md"]
     end

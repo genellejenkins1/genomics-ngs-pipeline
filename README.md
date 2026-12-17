@@ -21,19 +21,16 @@ Snakemake, variant analysis, population genetics, ML on genomic data) end to end
 
 ![Confusion Matrix](docs/genomics_screenshot1.png)
 
-**PCA population structure** — 4 populations separated in genotype space (Balding–Nichols, Fst≈0.015):
+**PCA population structure** — 450 samples from 4 populations, which overlap heavily at this low Fst (Balding–Nichols, Fst≈0.015):
 
 ![PCA Population Structure](docs/genomics_screenshot2.png)
 
-**Nucleotide diversity** — π vs Watterson's θ, Tajima's D, and segregating sites per population
-*(screenshot shows the earlier one-sequence-per-sample D ≈ +2.2; current values are ≈ +4.2)*:
+**Nucleotide diversity** — π vs Watterson's θ, Tajima's D, and segregating sites per population:
 
 ![Nucleotide Diversity](docs/genomics_screenshot3.png)
 
-**Tableau dashboard** — PCA scatter, pairwise distance heatmap, diversity bars, Tajima's D, and top SNP ranking
-*(screenshot predates the real top-SNP export and the 2n-chromosome Tajima's D; re-export pending)*:
-
-![Tableau Dashboard](docs/genomics_tableau.png)
+**Tableau dashboard** — open `tableau/genomics_dashboard.twb` for the PCA scatter, pairwise distance heatmap,
+diversity bars, Tajima's D and top SNP ranking.
 
 ---
 
@@ -144,7 +141,7 @@ tested in CI against a truth set · GATK hard filtering · variant QC · **Biopy
 reconstruction) · population-genetics PCA · nucleotide diversity (π, Watterson's θ,
 Tajima's D) · multiclass ML with leakage-safe CV, held-out testing, and PCA-feature model comparison ·
 genomic feature importance ·
-**LLM scientific reporting** (GPT-4o / Claude with deterministic fallback) ·
+**LLM scientific reporting** (GPT-4o-mini / Claude Haiku with deterministic fallback) ·
 **Tableau** (PCA scatter, diversity bar charts, pairwise heatmap, SNP ranking) ·
 conda environment management.
 

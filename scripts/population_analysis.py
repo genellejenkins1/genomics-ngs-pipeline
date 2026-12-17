@@ -5,7 +5,7 @@ Downstream genomic analysis: from a genotype matrix, run variant QC, PCA-based
 population-structure visualization, and supervised ancestry classification with
 leakage-aware cross-validation and full evaluation.
 
-Demonstrates: variant QC (MAF/missingness), dimensionality reduction (PCA) for
+Demonstrates: variant QC (MAF), dimensionality reduction (PCA) for
 population genetics, multiclass ML (accuracy / macro-F1 / one-vs-rest ROC-AUC),
 a leakage-safe PCA-feature model comparison, a stratified held-out test set,
 and SNP importance (the variants that drive ancestry separation).
