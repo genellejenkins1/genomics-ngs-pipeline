@@ -3,13 +3,20 @@ biopython_diversity.py
 ----------------------
 Population-level nucleotide diversity analysis using Biopython.
 
-Reads the cohort VCF produced by simulate_genotypes.py, reconstructs
-per-sample haplotype sequences as Biopython Seq objects, then computes:
-  - Nucleotide diversity (pi) per population
-  - Watterson's theta (a classical neutrality estimator)
-  - Tajima's D (Tajima 1989 normalized neutrality test statistic)
-  - Per-population consensus FASTA (exported via Bio.SeqIO)
-  - Pairwise Hamming distances between population centroids
+Reads the cohort VCF produced by simulate_genotypes.py and computes, per population,
+from diploid allele counts (2n chromosomes; phase-independent):
+  - Nucleotide diversity pi (mean pairwise differences)
+  - Watterson's theta_W = S / a1
+  - Tajima's D (Tajima 1989), with the standard variance constants
+  - Per-population consensus FASTA (Biopython Seq / SeqRecord / SeqIO)
+  - Pairwise Hamming distances between population consensus sequences
+
+Note on interpretation: the simulated SNPs are drawn from a Balding-Nichols /
+uniform ancestral frequency spectrum, not a coalescent, and only polymorphic
+sites are kept. Ascertained SNP panels like this have an excess of
+intermediate-frequency variants, so Tajima's D comes out strongly positive.
+That is an ascertainment artifact, not evidence of selection or demography.
+Here D demonstrates the computation; real inference needs full sequence data.
 
 This mirrors the sequence-level analysis applied to phage/plasmid genomic
 data in the UMD horizontal gene transfer pipeline.
@@ -23,7 +30,7 @@ Usage:
 
 Output:
     results/diversity/
-        nucleotide_diversity.json   per-population pi, theta, segregating sites
+        nucleotide_diversity.json   per-population pi, theta_W, Tajima's D, S
         consensus_sequences.fasta   one consensus seq per population
         diversity_report.txt        human-readable summary
 """
@@ -113,58 +120,72 @@ def reconstruct_sequences(positions, samples, geno, chrom_len=10_000):
 
 
 # ---------------------------------------------------------------------------
-# Diversity statistics
+# Diversity statistics (from allele counts)
 # ---------------------------------------------------------------------------
 
-def nucleotide_diversity(seqs: list[Seq]) -> float:
+def allele_counts(geno: np.ndarray):
     """
-    Tajima's pi: average pairwise differences per site.
-    pi = (2 / n(n-1)) * sum_{i<j} d(i,j) / L
+    geno: (n_variants, n_samples) ALT dosages in {0,1,2}; -1 = missing.
+    Returns (k, m): ALT allele count and number of called chromosomes per site.
     """
-    n = len(seqs)
+    called = geno >= 0
+    k = np.where(called, geno, 0).sum(axis=1).astype(float)
+    m = 2.0 * called.sum(axis=1)
+    return k, m
+
+
+def nucleotide_diversity_total(k: np.ndarray, m: np.ndarray) -> float:
+    """
+    Tajima's pi summed over sites: mean number of pairwise differences between
+    two chromosomes. Per site: k(m-k) / C(m, 2).
+    """
+    ok = m >= 2
+    return float(np.sum(k[ok] * (m[ok] - k[ok]) / (m[ok] * (m[ok] - 1) / 2)))
+
+
+def segregating_sites(k: np.ndarray, m: np.ndarray) -> int:
+    return int(np.sum((k > 0) & (k < m)))
+
+
+def harmonic(n: int) -> tuple[float, float]:
+    i = np.arange(1, n)
+    return float(np.sum(1.0 / i)), float(np.sum(1.0 / i**2))
+
+
+def watterson_theta_total(n: int, S: int) -> float:
+    """theta_W = S / a1, with a1 = sum_{i=1}^{n-1} 1/i (n = chromosomes)."""
     if n < 2:
         return 0.0
-    L = len(seqs[0])
-    total = 0
-    for i in range(n):
-        for j in range(i + 1, n):
-            total += sum(a != b for a, b in zip(str(seqs[i]), str(seqs[j])))
-    return total / (L * n * (n - 1) / 2)
+    a1, _ = harmonic(n)
+    return S / a1
 
 
-def watterson_theta(n_seqs: int, seg_sites: int, seq_len: int) -> float:
+def tajimas_d(n: int, S: int, pi_total: float) -> float | None:
     """
-    Watterson's estimator: theta_W = S / (a_1 * L)
-    where a_1 = sum_{i=1}^{n-1} 1/i (harmonic number).
+    Tajima's D (Tajima 1989): (pi - S/a1) / sqrt(e1*S + e2*S*(S-1)).
+    n = number of chromosomes sampled. Returns None if undefined (S = 0 or n < 4).
     """
-    if n_seqs < 2 or seq_len == 0:
-        return 0.0
-    a1 = sum(1 / i for i in range(1, n_seqs))
-    return seg_sites / (a1 * seq_len)
-
-
-def tajimas_d(n_seqs: int, seg_sites: int, pi_per_site: float, seq_len: int):
-    """
-    Tajima's D (Tajima 1989): normalized difference between the mean number of
-    pairwise differences (k = pi * L) and Watterson's estimate (S / a1).
-
-        D = (k - S/a1) / sqrt(e1*S + e2*S*(S-1))
-
-    Returns None when undefined (fewer than 4 sequences or no segregating sites).
-    """
-    n, S = n_seqs, seg_sites
     if n < 4 or S == 0:
         return None
-    a1 = sum(1 / i for i in range(1, n))
-    a2 = sum(1 / i**2 for i in range(1, n))
+    a1, a2 = harmonic(n)
     b1 = (n + 1) / (3 * (n - 1))
     b2 = 2 * (n**2 + n + 3) / (9 * n * (n - 1))
     c1 = b1 - 1 / a1
     c2 = b2 - (n + 2) / (a1 * n) + a2 / a1**2
     e1 = c1 / a1
     e2 = c2 / (a1**2 + a2)
-    k = pi_per_site * seq_len
-    return (k - S / a1) / (e1 * S + e2 * S * (S - 1)) ** 0.5
+    return (pi_total - S / a1) / float(np.sqrt(e1 * S + e2 * S * (S - 1)))
+
+
+def interpret_tajima_d(d: float | None) -> str:
+    """Plain-language label for the sign of D (|D| < 1 treated as roughly neutral)."""
+    if d is None:
+        return "Undefined"
+    if d > 1:
+        return "D > 0: excess intermediate-frequency variants"
+    if d < -1:
+        return "D < 0: excess rare variants"
+    return "D near 0: consistent with neutral spectrum"
 
 
 def population_consensus(seqs: list[Seq]) -> Seq:
@@ -179,16 +200,6 @@ def population_consensus(seqs: list[Seq]) -> Seq:
             counts[str(s)[i]] += 1
         result.append(max(counts, key=counts.get))
     return Seq("".join(result))
-
-
-def segregating_sites(seqs: list[Seq]) -> int:
-    if len(seqs) < 2:
-        return 0
-    L = len(seqs[0])
-    return sum(
-        len({str(s)[i] for s in seqs}) > 1
-        for i in range(L)
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -215,7 +226,7 @@ def main():
     populations = sorted(sample_meta["population"].unique())
     print(f"  Populations: {populations}")
 
-    print("Reconstructing haplotype sequences via Biopython Seq objects...")
+    print("Reconstructing per-sample sequences as Biopython Seq objects (for consensus FASTA)...")
     all_seqs = reconstruct_sequences(positions, samples, geno, args.chrom_len)
 
     # Group by population
@@ -225,22 +236,31 @@ def main():
         if pop:
             pop_seqs[pop].append(seq)
 
-    # Compute per-population diversity stats
+    # Compute per-population diversity stats from allele counts
+    sample_index = {sid: i for i, sid in enumerate(samples)}
     diversity = {}
     for pop in populations:
-        seqs = pop_seqs[pop]
-        n = len(seqs)
-        seg = segregating_sites(seqs)
-        pi = nucleotide_diversity(seqs)
-        theta = watterson_theta(n, seg, args.chrom_len)
+        cols = [sample_index[s] for s in sample_meta.index[sample_meta["population"] == pop]
+                if s in sample_index]
+        k, m = allele_counts(geno[:, cols])
+        n_chrom = 2 * len(cols)
+        S = segregating_sites(k, m)
+        pi_tot = nucleotide_diversity_total(k, m)
+        theta_tot = watterson_theta_total(n_chrom, S)
+        d = tajimas_d(n_chrom, S, pi_tot)
         diversity[pop] = {
-            "n_samples": n,
-            "segregating_sites": seg,
-            "nucleotide_diversity_pi": round(pi, 6),
-            "watterson_theta": round(theta, 6),
-            "tajima_d": (round(td, 4) if (td := tajimas_d(n, seg, pi, args.chrom_len)) is not None else None),
+            "n_samples": len(cols),
+            "n_chromosomes": n_chrom,
+            "segregating_sites": S,
+            # per analysed variant site (the VCF holds variant sites only)
+            "nucleotide_diversity_pi": round(pi_tot / n_variants, 6),
+            "watterson_theta": round(theta_tot / n_variants, 6),
+            "tajima_d": round(d, 4) if d is not None else None,
+            "tajima_d_interpretation": interpret_tajima_d(d),
         }
-        print(f"  {pop}: n={n}, seg_sites={seg}, pi={pi:.4f}, theta={theta:.4f}, D={diversity[pop]['tajima_d']}")
+        print(f"  {pop}: n={len(cols)} ({n_chrom} chromosomes), S={S}, "
+              f"pi/site={pi_tot / n_variants:.4f}, thetaW/site={theta_tot / n_variants:.4f}, "
+              f"D={d if d is None else round(d, 3)}")
 
     # Export per-population consensus FASTA using Bio.SeqIO
     fasta_path = Path(args.out) / "consensus_sequences.fasta"
@@ -296,8 +316,12 @@ def main():
             fh.write(f"  Nucleotide diversity pi: {stats['nucleotide_diversity_pi']:.6f}\n")
             fh.write(f"  Watterson's theta:       {stats['watterson_theta']:.6f}\n")
             if stats["tajima_d"] is not None:
-                fh.write(f"  Tajima's D:              {stats['tajima_d']:.4f}\n")
+                fh.write(f"  Tajima's D:              {stats['tajima_d']:.4f}  ({stats['tajima_d_interpretation']})\n")
 
+        fh.write("\nNote: pi and theta_W are per analysed variant site. These SNPs were\n"
+                 "simulated from a non-coalescent frequency spectrum and only polymorphic\n"
+                 "sites are kept, so D is biased upward (ascertainment). Treat D here as a\n"
+                 "demonstration of the computation, not as evidence of selection.\n")
         fh.write("\n\nPairwise Hamming distances (consensus sequences)\n")
         fh.write("-" * 40 + "\n")
         for pair, dist in hamming.items():

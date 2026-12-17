@@ -11,30 +11,29 @@ The analysis cohort comprised 450 simulated diploid individuals across
 500 biallelic SNPs were retained for downstream analysis.
 
 ## 2. Population Structure
-Principal component analysis of the genotype matrix revealed clear
-population clustering consistent with the Balding–Nichols simulation
-parameters (Fst ≈ 0.015).  A random-forest ancestry classifier trained on
-the filtered variant set achieved 79% accuracy and macro-F1 of
-0.79 under 5-fold stratified cross-validation, with a macro one-vs-rest
-ROC-AUC of 0.96 — indicating robust discrimination despite the
-deliberately low Fst, which makes ancestry assignment non-trivial.
+The cohort was simulated under the Balding–Nichols model with a deliberately
+low Fst (≈ 0.015), so populations overlap substantially in PCA (PC1 explains
+1.3% of variance, PC2 1.1%).  A random-forest ancestry classifier
+trained on the filtered variant set achieved 79% accuracy and macro-F1
+of 0.79 under 5-fold stratified cross-validation, with a macro one-vs-rest
+ROC-AUC of 0.96: the signal is spread across many weakly informative SNPs.
+A leakage-safe PCA-feature model (scaling and PCA re-fit inside each fold) reached 92% accuracy (macro AUC 0.99); on a stratified 90-sample held-out test set, the raw-genotype random forest scored 80% accuracy.
 
 ## 3. Nucleotide Diversity & Neutrality Tests
-Mean nucleotide diversity (Tajima's π) across populations was 0.01534,
-exceeding Watterson's estimator (θW) in every population.  Tajima's D was
-accordingly positive (mean 2.22).  This excess of intermediate-
-frequency variants is expected from the simulation design: SNPs were drawn
-with ancestral allele frequencies between 0.1 and 0.9, so rare variants are
-absent (an ascertainment effect, as with genotyping arrays).  The positive D
-should therefore not be read as evidence of balancing selection or a
-population contraction.
+Mean nucleotide diversity (π) across populations was 0.3895 per variant
+site, against a mean Watterson's θW of 0.1671.  Tajima's D averaged
+4.24.  Because the SNPs were simulated from a non-coalescent frequency
+spectrum and only polymorphic sites were kept, this panel has an excess of
+intermediate-frequency variants, which pushes π above θW and D upward.  That
+is an ascertainment effect, not evidence of balancing selection or a
+population contraction; D is reported here to demonstrate the computation.
 
 ## 4. Ancestry-Informative Variants
 The top ancestry-informative SNP identified by random-forest feature
-importance was rs1000000 (chr1,
-importance = 0.045), consistent with its high
-inter-population differentiation.  The top 10 variants collectively account
-for the primary axes of population separation observed in PCA.
+importance was rs1106 (chr1,
+importance = 0.00757).  Importances are small and
+evenly spread, as expected when many loci each carry a little ancestry
+information at low Fst.
 
 ## 5. Limitations
 All genomic data are simulated using the Balding–Nichols model and do not

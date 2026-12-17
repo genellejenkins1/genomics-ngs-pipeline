@@ -9,28 +9,33 @@ Per-population statistics
 ----------------------------------------
 
 POP1 (n=127)
-  Segregating sites:       493
-  Nucleotide diversity pi: 0.015244
-  Watterson's theta:       0.009100
-  Tajima's D:              2.2426
+  Segregating sites:       500
+  Nucleotide diversity pi: 0.387314
+  Watterson's theta:       0.163597
+  Tajima's D:              4.3115  (D > 0: excess intermediate-frequency variants)
 
 POP2 (n=110)
-  Segregating sites:       487
-  Nucleotide diversity pi: 0.015361
-  Watterson's theta:       0.009235
-  Tajima's D:              2.2306
+  Segregating sites:       500
+  Nucleotide diversity pi: 0.391431
+  Watterson's theta:       0.167544
+  Tajima's D:              4.2554  (D > 0: excess intermediate-frequency variants)
 
 POP3 (n=114)
-  Segregating sites:       491
-  Nucleotide diversity pi: 0.015294
-  Watterson's theta:       0.009248
-  Tajima's D:              2.1914
+  Segregating sites:       500
+  Nucleotide diversity pi: 0.388395
+  Watterson's theta:       0.166545
+  Tajima's D:              4.2313  (D > 0: excess intermediate-frequency variants)
 
 POP4 (n=99)
-  Segregating sites:       484
-  Nucleotide diversity pi: 0.015476
-  Watterson's theta:       0.009367
-  Tajima's D:              2.2142
+  Segregating sites:       500
+  Nucleotide diversity pi: 0.390969
+  Watterson's theta:       0.170562
+  Tajima's D:              4.1464  (D > 0: excess intermediate-frequency variants)
+
+Note: pi and theta_W are per analysed variant site. These SNPs were
+simulated from a non-coalescent frequency spectrum and only polymorphic
+sites are kept, so D is biased upward (ascertainment). Treat D here as a
+demonstration of the computation, not as evidence of selection.
 
 
 Pairwise Hamming distances (consensus sequences)

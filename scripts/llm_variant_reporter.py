@@ -40,55 +40,32 @@ from pathlib import Path
 
 def load_metrics(results_dir: Path) -> dict:
     path = results_dir / "metrics.json"
-    if path.exists():
-        with open(path) as f:
-            return json.load(f)
-    return {
-        "accuracy": 0.79, "macro_f1": 0.79, "macro_roc_auc": 0.96,
-        "n_samples": 450, "n_variants_after_qc": 487,
-        "maf_threshold": 0.05, "n_populations": 4,
-    }
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found. Run scripts/population_analysis.py first.")
+    with open(path) as f:
+        m = json.load(f)
+    m.setdefault("macro_roc_auc", m.get("macro_roc_auc_ovr"))
+    m.setdefault("n_variants_after_qc", m.get("n_snps_after_qc"))
+    m.setdefault("n_populations", len(m.get("populations", [])))
+    return m
 
 
 def load_diversity(results_dir: Path) -> dict:
     path = results_dir / "diversity" / "nucleotide_diversity.json"
-    if path.exists():
-        with open(path) as f:
-            return json.load(f)
-    return {
-        "per_population": {
-            f"POP{i}": {
-                "n_samples": 112, "segregating_sites": 490,
-                "nucleotide_diversity_pi": 0.0153,
-                "watterson_theta": 0.0092,
-                "tajima_d": 2.22,
-            }
-            for i in range(1, 5)
-        },
-        "pairwise_hamming_distance": {
-            "POP1_vs_POP2": 0.0048, "POP1_vs_POP3": 0.0035,
-            "POP1_vs_POP4": 0.0040, "POP2_vs_POP3": 0.0039,
-            "POP2_vs_POP4": 0.0046, "POP3_vs_POP4": 0.0033,
-        },
-    }
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found. Run scripts/biopython_diversity.py first.")
+    with open(path) as f:
+        return json.load(f)
 
 
 def load_top_snps(results_dir: Path, n: int = 10) -> list[dict]:
-    """Load top ancestry-informative SNPs from results."""
+    """Load top ancestry-informative SNPs written by population_analysis.py."""
     import csv
-    path = results_dir.parent / "tableau" / "top_snps.csv"
-    if path.exists():
-        with open(path) as f:
-            reader = csv.DictReader(f)
-            rows = [r for r in reader][:n]
-        return rows
-    # Synthetic fallback
-    return [
-        {"snp_id": f"rs{1000000 + i*7}", "importance": round(0.045 - i * 0.003, 4),
-         "chromosome": str((i % 22) + 1), "position": str(1_000_000 + i * 150_000),
-         "maf": round(0.12 + i * 0.02, 3)}
-        for i in range(n)
-    ]
+    path = results_dir / "top_snps.csv"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found. Run scripts/population_analysis.py first.")
+    with open(path) as f:
+        return [r for r in csv.DictReader(f)][:n]
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +90,7 @@ def build_prompt(metrics: dict, diversity: dict, top_snps: list[dict]) -> str:
 
     pop_lines = "\n".join(
         f"  {pop}: n={d['n_samples']}, π={d['nucleotide_diversity_pi']:.5f}, "
-        f"θW={d['watterson_theta']:.5f}, D≈{d['tajima_d']:.4f}"
+        f"θW={d['watterson_theta']:.5f}, Tajima's D={d['tajima_d']:.3f}"
         for pop, d in pops.items()
     )
 
@@ -140,11 +117,14 @@ def build_prompt(metrics: dict, diversity: dict, top_snps: list[dict]) -> str:
           Macro-F1 = {metrics.get('macro_f1', 0.79):.3f}
           Macro ROC-AUC = {metrics.get('macro_roc_auc', 0.96):.3f}
 
-        Per-population diversity (Biopython):
+        Per-population diversity (allele-count estimators; pi and θW per variant site):
         {pop_lines}
 
         Mean nucleotide diversity (π) across populations: {avg_pi:.5f}
-        Mean Tajima's D approximation: {avg_td:.5f}
+        Mean Tajima's D: {avg_td:.3f}
+        IMPORTANT: SNPs were simulated from a non-coalescent (Balding-Nichols) frequency
+        spectrum and only polymorphic sites are kept, so Tajima's D is biased upward by
+        ascertainment. Do not interpret D as evidence of selection or demography.
         Mean segregating sites: {avg_seg:.0f}
 
         Most divergent population pair: {max_pair}
@@ -207,13 +187,23 @@ def call_llm(prompt: str) -> str | None:
 def template_report(metrics: dict, diversity: dict, top_snps: list[dict]) -> str:
     pops = diversity.get("per_population", {})
     acc = metrics.get("accuracy", 0.79)
-    auc = metrics.get("macro_roc_auc_ovr", metrics.get("macro_roc_auc", 0.96))
+    auc = metrics.get("macro_roc_auc", 0.96)
     f1 = metrics.get("macro_f1", 0.79)
     n = metrics.get("n_samples", 450)
-    nv = metrics.get("n_snps_after_qc", metrics.get("n_variants_after_qc", 500))
-    npop = len(metrics.get("populations", [])) or metrics.get("n_populations", 4)
+    nv = metrics.get("n_variants_after_qc", 487)
+    npop = metrics.get("n_populations", 4)
     avg_pi = sum(p["nucleotide_diversity_pi"] for p in pops.values()) / max(len(pops), 1)
     avg_td = sum(p["tajima_d"] for p in pops.values()) / max(len(pops), 1)
+    avg_tw = sum(p["watterson_theta"] for p in pops.values()) / max(len(pops), 1)
+    pc1 = metrics.get("pc1_var", 0.0)
+    pc2 = metrics.get("pc2_var", 0.0)
+    extra_eval = ""
+    if "pca_rf_cv" in metrics and "holdout_test" in metrics:
+        pr, ho = metrics["pca_rf_cv"], metrics["holdout_test"]
+        extra_eval = (f"A leakage-safe PCA-feature model (scaling and PCA re-fit inside each fold) "
+                      f"reached {pr['accuracy']:.0%} accuracy (macro AUC {pr['macro_roc_auc_ovr']:.2f}); "
+                      f"on a stratified {ho['n_test']}-sample held-out test set, the raw-genotype "
+                      f"random forest scored {ho['accuracy']:.0%} accuracy.")
     top1 = top_snps[0] if top_snps else {}
 
     return textwrap.dedent(f"""\
@@ -223,30 +213,29 @@ def template_report(metrics: dict, diversity: dict, top_snps: list[dict]) -> str
         {nv} biallelic SNPs were retained for downstream analysis.
 
         ## 2. Population Structure
-        Principal component analysis of the genotype matrix revealed clear
-        population clustering consistent with the Balding–Nichols simulation
-        parameters (Fst ≈ 0.015).  A random-forest ancestry classifier trained on
-        the filtered variant set achieved {acc:.0%} accuracy and macro-F1 of
-        {f1:.2f} under 5-fold stratified cross-validation, with a macro one-vs-rest
-        ROC-AUC of {auc:.2f} — indicating robust discrimination despite the
-        deliberately low Fst, which makes ancestry assignment non-trivial.
+        The cohort was simulated under the Balding–Nichols model with a deliberately
+        low Fst (≈ 0.015), so populations overlap substantially in PCA (PC1 explains
+        {pc1:.1%} of variance, PC2 {pc2:.1%}).  A random-forest ancestry classifier
+        trained on the filtered variant set achieved {acc:.0%} accuracy and macro-F1
+        of {f1:.2f} under 5-fold stratified cross-validation, with a macro one-vs-rest
+        ROC-AUC of {auc:.2f}: the signal is spread across many weakly informative SNPs.
+        {extra_eval}
 
         ## 3. Nucleotide Diversity & Neutrality Tests
-        Mean nucleotide diversity (Tajima's π) across populations was {avg_pi:.5f},
-        exceeding Watterson's estimator (θW) in every population.  Tajima's D was
-        accordingly positive (mean {avg_td:.2f}).  This excess of intermediate-
-        frequency variants is expected from the simulation design: SNPs were drawn
-        with ancestral allele frequencies between 0.1 and 0.9, so rare variants are
-        absent (an ascertainment effect, as with genotyping arrays).  The positive D
-        should therefore not be read as evidence of balancing selection or a
-        population contraction.
+        Mean nucleotide diversity (π) across populations was {avg_pi:.4f} per variant
+        site, against a mean Watterson's θW of {avg_tw:.4f}.  Tajima's D averaged
+        {avg_td:.2f}.  Because the SNPs were simulated from a non-coalescent frequency
+        spectrum and only polymorphic sites were kept, this panel has an excess of
+        intermediate-frequency variants, which pushes π above θW and D upward.  That
+        is an ascertainment effect, not evidence of balancing selection or a
+        population contraction; D is reported here to demonstrate the computation.
 
         ## 4. Ancestry-Informative Variants
         The top ancestry-informative SNP identified by random-forest feature
         importance was {top1.get('snp_id','rs?')} (chr{top1.get('chromosome','?')},
-        importance = {top1.get('importance','?')}), consistent with its high
-        inter-population differentiation.  The top 10 variants collectively account
-        for the primary axes of population separation observed in PCA.
+        importance = {top1.get('importance','?')}).  Importances are small and
+        evenly spread, as expected when many loci each carry a little ancestry
+        information at low Fst.
 
         ## 5. Limitations
         All genomic data are simulated using the Balding–Nichols model and do not

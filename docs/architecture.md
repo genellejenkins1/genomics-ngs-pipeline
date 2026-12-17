@@ -76,5 +76,5 @@ flowchart TD
 
 - **Low Fst (0.015)** — deliberately non-trivial ancestry separation; real continental-scale data achieves much higher separation
 - **Leakage-aware CV** — classifier uses `cross_val_predict` with `StratifiedKFold`; no test-set contamination
-- **Biopython for sequence stats** — VCF dosage matrix → Seq objects → population-level π/θW rather than counting alleles directly
+- **Allele-count diversity stats + Biopython I/O** — π, θW and Tajima's D come from per-population allele counts over 2n chromosomes (phase-independent); Biopython Seq/SeqRecord/SeqIO builds and writes the per-population consensus FASTA
 - **LLM fallback** — `llm_variant_reporter.py` works without an API key via a deterministic template; set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` for narrative generation

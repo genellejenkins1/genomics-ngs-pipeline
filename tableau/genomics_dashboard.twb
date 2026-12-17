@@ -488,7 +488,7 @@
       <column caption='population_diversity.csv' datatype='table' name='[__tableau_internal_object_id__].[population_diversity.csv_4FD4EC9499AF4D3F94B421FC1D89BA34]' role='measure' type='quantitative' />
       <column caption='N Samples' datatype='integer' name='[n_samples]' role='measure' type='quantitative' />
       <column caption='Nucleotide Diversity Pi' datatype='real' name='[nucleotide_diversity_pi]' role='measure' type='quantitative' />
-      <column caption='Pi Gt Theta' datatype='string' name='[pi_gt_theta]' role='dimension' type='nominal' />
+      <column caption='Tajima D Sign' datatype='string' name='[pi_gt_theta]' role='dimension' type='nominal' />
       <column caption='Population' datatype='string' name='[population]' role='dimension' type='nominal' />
       <column caption='Segregating Sites' datatype='integer' name='[segregating_sites]' role='measure' type='quantitative' />
       <column caption='Tajima D' datatype='real' name='[tajima_d]' role='measure' type='quantitative' />
@@ -1247,7 +1247,7 @@
           <datasource-dependencies datasource='federated.056m7jt1uahw89151dejx1h636i8'>
             <column-instance column='[pi_gt_theta]' derivation='None' name='[none:pi_gt_theta:nk]' pivot='key' type='nominal' />
             <column-instance column='[population]' derivation='None' name='[none:population:nk]' pivot='key' type='nominal' />
-            <column caption='Pi Gt Theta' datatype='string' name='[pi_gt_theta]' role='dimension' type='nominal' />
+            <column caption='Tajima D Sign' datatype='string' name='[pi_gt_theta]' role='dimension' type='nominal' />
             <column caption='Population' datatype='string' name='[population]' role='dimension' type='nominal' />
             <column-instance column='[tajima_d]' derivation='Sum' name='[sum:tajima_d:qk]' pivot='key' type='quantitative' />
             <column caption='Tajima D' datatype='real' name='[tajima_d]' role='measure' type='quantitative' />
